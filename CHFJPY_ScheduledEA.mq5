@@ -1,4 +1,4 @@
-#include <Trade\Trade.mqh>
+#include <Trade/Trade.mqh>
 
 //+------------------------------------------------------------------+
 //| Expert: CHFJPY_ScheduledEA                                       |
@@ -22,6 +22,9 @@ CTrade trade;
 
 int lastBuyDate  = 0; // YYYYMMDD des letzten Buy-Trades
 int lastSellDate = 0; // YYYYMMDD des letzten Sell-Trades
+
+// Vorwärtsdeklaration
+bool PlaceOrder(const ENUM_ORDER_TYPE type);
 
 //+------------------------------------------------------------------+
 //| Hilfsfunktionen                                                  |
@@ -48,9 +51,13 @@ bool TimeReached(const MqlDateTime &dt, int target_hour, int target_minute)
 
 bool EnsureSymbolReady(const string symbol)
 {
-   if(SymbolInfoTick(symbol, NULL))
-      return true;
-   return SymbolSelect(symbol, true);
+   if(SymbolSelect(symbol, true))
+   {
+      MqlTick tick;
+      if(SymbolInfoTick(symbol, tick))
+         return true;
+   }
+   return false;
 }
 
 //+------------------------------------------------------------------+
@@ -111,12 +118,18 @@ bool PlaceOrder(const ENUM_ORDER_TYPE type)
       return false;
    }
 
-   double price = (type == ORDER_TYPE_BUY) ? SymbolInfoDouble(symbol, SYMBOL_ASK)
-                                           : SymbolInfoDouble(symbol, SYMBOL_BID);
+   MqlTick tick;
+   if(!SymbolInfoTick(symbol, tick))
+   {
+      PrintFormat("[%s] Kein Tick für %s verfügbar", __FUNCTION__, symbol);
+      return false;
+   }
+
+   double price = (type == ORDER_TYPE_BUY) ? tick.ask : tick.bid;
    double lots  = NormalizeDouble(LotSize, (int)SymbolInfoInteger(symbol, SYMBOL_VOLUME_DIGITS));
 
    trade.SetDeviationInPoints(Slippage);
-   bool result = trade.PositionOpen(symbol, type, lots, price, 0, 0, "Scheduled order");
+   bool result = trade.PositionOpen(symbol, type, lots, price, 0.0, 0.0, "Scheduled order");
 
    if(!result)
    {
